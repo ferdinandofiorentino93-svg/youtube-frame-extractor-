@@ -104,17 +104,21 @@
   const fileInput=document.getElementById('video_file');
   const youtubeSource=document.getElementById('youtube-source');
   const uploadSource=document.getElementById('upload-source');
+  function updateSourceFields(){
+    const selectedSource=document.querySelector('input[name="source"]:checked');
+    const useUpload=selectedSource && selectedSource.value==='upload';
+    youtubeSource.hidden=useUpload;
+    uploadSource.hidden=!useUpload;
+    urlInput.required=!useUpload;
+    fileInput.required=useUpload;
+    urlInput.disabled=useUpload;
+    fileInput.disabled=!useUpload;
+  }
   document.querySelectorAll('input[name="source"]').forEach(radio=>{
-    radio.addEventListener('change',()=>{
-      const useUpload=document.querySelector('input[name="source"]:checked').value==='upload';
-      youtubeSource.hidden=useUpload;
-      uploadSource.hidden=!useUpload;
-      urlInput.required=!useUpload;
-      fileInput.required=useUpload;
-      urlInput.disabled=useUpload;
-      fileInput.disabled=!useUpload;
-    });
+    radio.addEventListener('change',updateSourceFields);
   });
+  // Apply the selected source immediately: Android browsers may restore radio state.
+  updateSourceFields();
   document.querySelectorAll('input[name="mode"]').forEach(radio=>{
     radio.addEventListener('change',()=>{
       const everyFrame=document.querySelector('input[name="mode"]:checked').value==='all';
