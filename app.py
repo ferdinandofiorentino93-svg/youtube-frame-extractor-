@@ -202,8 +202,7 @@ def home() -> str:
 def health() -> dict[str, str | bool]:
     """Lightweight deployment check, including the media tools required at runtime."""
     try:
-        import yt_dlp
-        yt_dlp_version = yt_dlp.version.__version__
+        from yt_dlp.version import __version__ as yt_dlp_version
     except Exception:
         yt_dlp_version = "unavailable"
     return {
