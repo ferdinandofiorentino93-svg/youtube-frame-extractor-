@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: youtube-frame-extractor
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
