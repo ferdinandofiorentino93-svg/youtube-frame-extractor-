@@ -10,14 +10,14 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, Form, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from starlette.background import BackgroundTask
 
 APP_DIR = Path(__file__).resolve().parent
 MAX_FRAMES = 20_000
 MAX_VIDEO_DURATION_SECONDS = 4 * 60 * 60
-MAX_VIDEO_SIZE_BYTES = 2 * 1024 * 1024 * 1024
+MAX_VIDEO_SIZE_BYTES = 400 * 1024 * 1024
 DOWNLOAD_TIMEOUT_SECONDS = 30 * 60
 ALLOWED_HOSTS = {
     "youtube.com", "www.youtube.com", "m.youtube.com",
@@ -215,13 +215,23 @@ def health() -> dict[str, str | bool]:
 
 @app.post("/api/extract")
 def extract(
-    url: str = Form(...),
+    url: str = Form(""),
+    video_file: UploadFile | None = File(None),
     mode: str = Form("interval"),
     interval: float = Form(1.0),
     image_format: str = Form("jpg"),
 ):
     try:
-        safe_url = validate_youtube_url(url)
+        safe_url = validate_youtube_url(url) if (url or "").strip() else ""
+        if not safe_url and video_file is None:
+            raise ValueError("Incolla un link YouTube oppure carica un file video.")
+        if safe_url and video_file is not None:
+            raise ValueError("Scegli una sola sorgente: link YouTube oppure file video.")
+        if video_file is not None:
+            original_name = Path(video_file.filename or "").name
+            suffix = Path(original_name).suffix.lower()
+            if suffix not in {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".mpeg", ".mpg"}:
+                raise ValueError("Formato video non supportato. Usa MP4, MOV, MKV, WEBM o AVI.")
         if mode not in {"interval", "all"}:
             raise ValueError("Seleziona una modalità di estrazione valida.")
         if not (0.25 <= interval <= 60):
@@ -239,43 +249,65 @@ def extract(
     archive_path = work_dir / "fotogrammi-youtube.zip"
 
     try:
-        ydl_options = {
-            "outtmpl": str(download_dir / "video.%(ext)s"),
-            "format": "bv*+ba/b",
-            "merge_output_format": "mp4",
-            "noplaylist": True,
-            "quiet": True,
-            "no_warnings": True,
-            "ignoreerrors": False,
-            "socket_timeout": 30,
-            "retries": 2,
-            "fragment_retries": 2,
-            "max_filesize": MAX_VIDEO_SIZE_BYTES,
-            # Deno is auto-detected by yt-dlp; EJS scripts are installed via yt-dlp[default].
-            # Keep warnings in Render logs for diagnosis instead of silently suppressing them.
-            "no_warnings": False,
-        }
-        try:
-            import yt_dlp
-            with yt_dlp.YoutubeDL(ydl_options) as ydl:
-                info = ydl.extract_info(safe_url, download=True)
-        except Exception as exc:
-            logger.exception("yt-dlp download failed")
-            raise RuntimeError(explain_ytdlp_error(exc)) from exc
+        if video_file is not None:
+            original_name = Path(video_file.filename or "video.mp4").name
+            suffix = Path(original_name).suffix.lower()
+            video_path = download_dir / f"video{suffix}"
+            with video_path.open("wb") as destination:
+                shutil.copyfileobj(video_file.file, destination)
+            file_size = video_path.stat().st_size
+            if file_size == 0:
+                raise RuntimeError("Il file caricato è vuoto.")
+            if file_size > MAX_VIDEO_SIZE_BYTES:
+                raise RuntimeError("Il file supera il limite di 400 MB previsto per il piano gratuito.")
+            probe = subprocess.run(
+                [
+                    "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                    "-of", "default=noprint_wrappers=1:nokey=1", str(video_path),
+                ],
+                capture_output=True, text=True, timeout=30, check=False,
+            )
+            try:
+                duration = float(probe.stdout.strip())
+            except (TypeError, ValueError):
+                raise RuntimeError("Il file caricato non sembra essere un video valido.")
+            if duration > MAX_VIDEO_DURATION_SECONDS:
+                raise RuntimeError("Per sicurezza, l'app accetta video fino a 4 ore.")
+            title = Path(original_name).stem or "video-caricato"
+        else:
+            ydl_options = {
+                "outtmpl": str(download_dir / "video.%(ext)s"),
+                "format": "bv*+ba/b",
+                "merge_output_format": "mp4",
+                "noplaylist": True,
+                "quiet": True,
+                "no_warnings": False,
+                "ignoreerrors": False,
+                "socket_timeout": 30,
+                "retries": 2,
+                "fragment_retries": 2,
+                "max_filesize": MAX_VIDEO_SIZE_BYTES,
+            }
+            try:
+                import yt_dlp
+                with yt_dlp.YoutubeDL(ydl_options) as ydl:
+                    info = ydl.extract_info(safe_url, download=True)
+            except Exception as exc:
+                logger.exception("yt-dlp download failed")
+                raise RuntimeError(explain_ytdlp_error(exc)) from exc
 
-        if not info:
-            raise RuntimeError("YouTube non ha restituito informazioni sul video.")
-        duration = float(info.get("duration") or 0)
-        if duration and duration > MAX_VIDEO_DURATION_SECONDS:
-            raise RuntimeError("Per sicurezza, l'app accetta video fino a 4 ore.")
+            if not info:
+                raise RuntimeError("YouTube non ha restituito informazioni sul video.")
+            duration = float(info.get("duration") or 0)
+            if duration and duration > MAX_VIDEO_DURATION_SECONDS:
+                raise RuntimeError("Per sicurezza, l'app accetta video fino a 4 ore.")
+            video_path = find_downloaded_video(download_dir)
+            if video_path.stat().st_size > MAX_VIDEO_SIZE_BYTES:
+                raise RuntimeError("Il video supera il limite di sicurezza di 400 MB.")
+            title = str(info.get("title") or "video-youtube")
 
-        video_path = find_downloaded_video(download_dir)
-        if video_path.stat().st_size > MAX_VIDEO_SIZE_BYTES:
-            raise RuntimeError("Il video supera il limite di sicurezza di 2 GB.")
         timestamps = extract_frames(video_path, frames_dir, mode, interval, image_format)
-
-        title = str(info.get("title") or "video-youtube")
-        safe_title = re.sub(r"[^\w.-]+", "_", title, flags=re.UNICODE).strip("._")[:70] or "video-youtube"
+        safe_title = re.sub(r"[^\w.-]+", "_", title, flags=re.UNICODE).strip("._")[:70] or "video"
         manifest_path = frames_dir / "manifest.csv"
         with manifest_path.open("w", newline="", encoding="utf-8-sig") as manifest_file:
             writer = csv.writer(manifest_file)
