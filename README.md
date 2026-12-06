@@ -48,4 +48,4 @@ GitHub Actions esegue i test automaticamente a ogni push e pull request.
 - Scarica o tratta soltanto video e contenuti per i quali hai i diritti o un'autorizzazione adeguata. Rispetta le condizioni di YouTube e la normativa applicabile nel tuo Paese.
 - L'estrazione di tutti i fotogrammi può produrre archivi molto grandi. La modalità a intervalli è consigliata per video lunghi.
 - L'elaborazione avviene sul computer/server su cui gira l'app; i file temporanei vengono eliminati al termine della richiesta.
-- Il progetto usa yt-dlp e FFmpeg. Il supporto ai siti video può cambiare: mantieni aggiornate le dipendenze.
+- Il progetto usa yt-dlp con il gruppo di dipendenze predefinito (che include yt-dlp-ejs), Deno e FFmpeg. Il Dockerfile installa Deno come runtime JavaScript richiesto dal sistema EJS di yt-dlp. Il supporto ai siti video può cambiare: mantieni aggiornate le dipendenze.\n\nLa route `/health` mostra lo stato di yt-dlp, Deno e FFmpeg. Se YouTube richiede un controllo aggiuntivo, un PO Token o una verifica dell'account, l'app mostra un messaggio diagnostico: non tenta di aggirare login, DRM o restrizioni del contenuto.
