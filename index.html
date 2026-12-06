@@ -19,6 +19,9 @@
     input[type=url],input[type=number],select { width:100%; min-height:49px; padding:0 14px; border:1px solid #3a3e48; border-radius:11px; outline:none; background:#111318; color:var(--text); font:inherit; }
     input:focus,select:focus { border-color:var(--accent); box-shadow:0 0 0 3px #f4c95d24; }
     .field { margin-bottom:22px; }
+    input[type=file] { display:block; width:100%; min-height:54px; padding:10px; border:1px solid #3a3e48; border-radius:11px; background:#111318; color:var(--text); font:inherit; }
+    input[type=file]::file-selector-button { margin-right:12px; padding:10px 14px; border:0; border-radius:8px; background:var(--accent); color:#171717; font-weight:700; cursor:pointer; }
+
     .hint { margin:7px 0 0; color:var(--muted); font-size:12px; }
     fieldset { margin:0 0 20px; padding:0; border:0; }
     .choices { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
@@ -51,23 +54,20 @@
   <p class="intro">Scegli un link YouTube accessibile oppure carica un video dal telefono. Crea una raccolta di immagini ordinate cronologicamente, con timestamp e numerazione.</p>
   <section class="panel">
     <form id="extract-form">
-      <fieldset>
-        <legend>Scegli la sorgente del video</legend>
-        <div class="choices">
-          <label class="choice"><input type="radio" name="source" value="youtube" checked><span><strong>Link YouTube</strong><small>Per video pubblici accessibili dal server.</small></span></label>
-          <label class="choice"><input type="radio" name="source" value="upload"><span><strong>Carica un video</strong><small>Se YouTube blocca il server, seleziona un file dal telefono.</small></span></label>
-        </div>
-      </fieldset>
-      <div class="field" id="youtube-source">
-        <label for="url">Link del video YouTube</label>
-        <input id="url" name="url" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="url" required>
-        <p class="hint">I video che richiedono login o verifiche anti-bot potrebbero non essere accessibili al server.</p>
+      <div class="field">
+        <label for="url">Link del video YouTube (facoltativo)</label>
+        <input id="url" name="url" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="url">
+        <p class="hint">Usa il link soltanto se il server riesce ad accedere al video senza verifiche aggiuntive.</p>
       </div>
-      <div class="field" id="upload-source" hidden>
-        <label for="video_file">File video dal telefono</label>
-        <input id="video_file" name="video_file" type="file" accept="video/mp4,video/quicktime,video/x-matroska,video/webm,video/x-msvideo,.m4v,.mpeg,.mpg">
-        <p class="hint">MP4, MOV, MKV, WEBM o AVI · massimo 400 MB · durata massima 4 ore.</p>
+
+      <div class="field" id="upload-source">
+        <label for="video_file">Oppure scegli un video dal telefono</label>
+        <input id="video_file" name="video_file" type="file" accept="video/*,.mp4,.mov,.mkv,.webm,.avi,.m4v,.mpeg,.mpg">
+        <p class="hint">Premi "Scegli file" e cerca il video nella Galleria o in I miei file. Formati: MP4, MOV, MKV, WEBM o AVI · massimo 400 MB.</p>
       </div>
+
+      <p class="hint">Inserisci un link oppure seleziona un file: non entrambi.</p>
+
       <fieldset>
         <legend>Come vuoi estrarre le immagini?</legend>
         <div class="choices">
@@ -94,68 +94,93 @@
   <p class="foot">L'elaborazione avviene sul computer/server che ospita questa app. Usa il servizio solo con video che hai il diritto di scaricare e trattare.</p>
 </main>
 <script>
-  const form=document.getElementById('extract-form');
-  const button=document.getElementById('submit-button');
-  const buttonLabel=document.getElementById('button-label');
-  const statusBox=document.getElementById('status');
-  const intervalField=document.getElementById('interval-field');
-  const intervalInput=document.getElementById('interval');
-  const urlInput=document.getElementById('url');
-  const fileInput=document.getElementById('video_file');
-  const youtubeSource=document.getElementById('youtube-source');
-  const uploadSource=document.getElementById('upload-source');
-  function updateSourceFields(){
-    const selectedSource=document.querySelector('input[name="source"]:checked');
-    const useUpload=selectedSource && selectedSource.value==='upload';
-    youtubeSource.hidden=useUpload;
-    uploadSource.hidden=!useUpload;
-    urlInput.required=!useUpload;
-    fileInput.required=useUpload;
-    urlInput.disabled=useUpload;
-    fileInput.disabled=!useUpload;
-  }
-  document.querySelectorAll('input[name="source"]').forEach(radio=>{
-    radio.addEventListener('change',updateSourceFields);
-  });
-  // Apply the selected source immediately: Android browsers may restore radio state.
-  updateSourceFields();
-  document.querySelectorAll('input[name="mode"]').forEach(radio=>{
-    radio.addEventListener('change',()=>{
-      const everyFrame=document.querySelector('input[name="mode"]:checked').value==='all';
-      intervalField.style.opacity=everyFrame?'.4':'1';
-      intervalInput.disabled=everyFrame;
+  const form = document.getElementById('extract-form');
+  const button = document.getElementById('submit-button');
+  const buttonLabel = document.getElementById('button-label');
+  const statusBox = document.getElementById('status');
+  const intervalField = document.getElementById('interval-field');
+  const intervalInput = document.getElementById('interval');
+  const urlInput = document.getElementById('url');
+  const fileInput = document.getElementById('video_file');
+
+  document.querySelectorAll('input[name="mode"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      const everyFrame = document.querySelector('input[name="mode"]:checked').value === 'all';
+      intervalField.style.opacity = everyFrame ? '.4' : '1';
+      intervalInput.disabled = everyFrame;
     });
   });
-  function showStatus(message,kind=''){statusBox.textContent=message;statusBox.className='status show '+kind;}
-  function filenameFromHeader(header){
-    if(!header)return 'fotogrammi-youtube.zip';
-    const utf8=header.match(/filename\\*=UTF-8''([^;]+)/i);
-    if(utf8)return decodeURIComponent(utf8[1]);
-    const plain=header.match(/filename="?([^";]+)"?/i);
-    return plain?plain[1]:'fotogrammi-youtube.zip';
+
+  function showStatus(message, kind = '') {
+    statusBox.textContent = message;
+    statusBox.className = 'status show ' + kind;
   }
-  form.addEventListener('submit',async event=>{
+
+  function filenameFromHeader(header) {
+    if (!header) return 'fotogrammi-youtube.zip';
+    const utf8 = header.match(/filename\\*=UTF-8''([^;]+)/i);
+    if (utf8) return decodeURIComponent(utf8[1]);
+    const plain = header.match(/filename="?([^";]+)"?/i);
+    return plain ? plain[1] : 'fotogrammi-youtube.zip';
+  }
+
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if(!form.reportValidity())return;
-    button.disabled=true;button.classList.add('busy');buttonLabel.textContent='Elaborazione in corso…';
-    const useUpload=document.querySelector('input[name="source"]:checked').value==='upload';\n    showStatus((useUpload?'Sto caricando il video dal telefono ed estraendo i fotogrammi. ':'Sto recuperando il video ed estraendo i fotogrammi. ')+'I video lunghi possono richiedere qualche minuto.');
-    try{
-      const response=await fetch('/api/extract',{method:'POST',body:new FormData(form)});
-      if(!response.ok){
-        let message='Si è verificato un errore durante l’estrazione.';
-        try{const data=await response.json();message=data.detail||message;}catch(_){}
+
+    const hasUrl = urlInput.value.trim().length > 0;
+    const hasFile = fileInput.files && fileInput.files.length > 0;
+
+    if (!hasUrl && !hasFile) {
+      showStatus('Prima incolla un link YouTube oppure premi "Scegli file" per selezionare un video dal telefono.', 'error');
+      return;
+    }
+    if (hasUrl && hasFile) {
+      showStatus('Hai inserito sia un link sia un file. Scegline soltanto uno.', 'error');
+      return;
+    }
+    if (!form.reportValidity()) return;
+
+    button.disabled = true;
+    button.classList.add('busy');
+    buttonLabel.textContent = 'Elaborazione in corso…';
+    showStatus(hasFile
+      ? 'Sto caricando il video dal telefono ed estraendo i fotogrammi.'
+      : 'Sto recuperando il video ed estraendo i fotogrammi.');
+
+    try {
+      const response = await fetch('/api/extract', {
+        method: 'POST',
+        body: new FormData(form)
+      });
+
+      if (!response.ok) {
+        let message = 'Si è verificato un errore durante l’estrazione.';
+        try {
+          const data = await response.json();
+          message = data.detail || message;
+        } catch (_) {}
         throw new Error(message);
       }
-      const blob=await response.blob();
-      const objectUrl=URL.createObjectURL(blob);
-      const link=document.createElement('a');link.href=objectUrl;
-      link.download=filenameFromHeader(response.headers.get('Content-Disposition'));
-      document.body.appendChild(link);link.click();link.remove();
-      setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
-      const count=response.headers.get('X-Frames-Count');
-      showStatus('Completato: '+(count||'Le')+' immagini sono state estratte e raccolte in un archivio ZIP.','success');
-    }catch(error){showStatus(error.message||'Errore inatteso. Riprova.','error');}
-    finally{button.disabled=false;button.classList.remove('busy');buttonLabel.textContent='Estrai e scarica le immagini';}
+
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filenameFromHeader(response.headers.get('Content-Disposition'));
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+
+      const count = response.headers.get('X-Frames-Count');
+      showStatus('Completato: ' + (count || 'le') + ' immagini sono state estratte e raccolte in uno ZIP.', 'success');
+    } catch (error) {
+      showStatus(error.message || 'Errore inatteso. Riprova.', 'error');
+    } finally {
+      button.disabled = false;
+      button.classList.remove('busy');
+      buttonLabel.textContent = 'Estrai e scarica le immagini';
+    }
   });
 </script>
 </body>
