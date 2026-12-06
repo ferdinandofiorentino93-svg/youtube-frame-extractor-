@@ -4,12 +4,12 @@ Applicazione web in italiano per estrarre immagini da un video YouTube e scarica
 
 ## Funzioni
 
-- Incolla un link youtube.com o youtu.be.
+- Incolla un link youtube.com o youtu.be, se il video è accessibile al server.\n- In alternativa, carica direttamente un file video dal telefono o dal computer (MP4, MOV, MKV, WEBM o AVI; limite 400 MB sul piano Render gratuito).
 - Estrai un fotogramma ogni intervallo configurabile (da 0,25 a 60 secondi), oppure tutti i fotogrammi.
 - Scegli JPG o PNG.
 - Scarica un archivio ZIP con file numerati in ordine cronologico.
 - Il file manifest.csv riporta numero progressivo e timestamp di ciascuna immagine.
-- Limite predefinito: 20.000 fotogrammi, video fino a 4 ore e 2 GB.
+- Limite predefinito: 20.000 fotogrammi e video fino a 4 ore. I file caricati direttamente hanno un limite di 400 MB sul piano Render gratuito.
 
 ## Avvio rapido con Docker (consigliato)
 
@@ -43,7 +43,7 @@ GitHub Actions esegue i test automaticamente a ogni push e pull request.
 
 ## Limiti e uso responsabile
 
-- L'app supporta video accessibili senza login. Video privati, a pagamento, soggetti a restrizioni geografiche/di età o protetti da DRM potrebbero non essere disponibili.
+- Il recupero tramite link YouTube funziona solo quando YouTube consente l'accesso al server: verifiche anti-bot e altri controlli possono impedirlo anche se il video è visibile nell'app YouTube. In alternativa, usa il file video originale o un file che hai diritto di trattare.
 - Non è previsto un sistema per aggirare login, DRM o altre restrizioni.
 - Scarica o tratta soltanto video e contenuti per i quali hai i diritti o un'autorizzazione adeguata. Rispetta le condizioni di YouTube e la normativa applicabile nel tuo Paese.
 - L'estrazione di tutti i fotogrammi può produrre archivi molto grandi. La modalità a intervalli è consigliata per video lunghi.
