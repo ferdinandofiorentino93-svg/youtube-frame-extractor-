@@ -129,6 +129,66 @@ def format_timestamp(seconds: float) -> str:
     return f"{hours:02d}-{minutes:02d}-{whole_seconds:02d}.{millis:03d}"
 
 
+def explain_ytdlp_error(exc: Exception) -> str:
+    """Translate common yt-dlp failures without labelling every failure a restriction."""
+    raw = re.sub(r"\\s+", " ", str(exc)).strip()
+    lowered = raw.casefold()
+
+    if any(term in lowered for term in (
+        "javascript runtime", "js challenge", "jsinterp", "ejs", "deno",
+    )):
+        return (
+            "Problema del runtime JavaScript usato da yt-dlp. "
+            "Controlla nei log Render che Deno ed yt-dlp-ejs siano installati. "
+            f"Dettaglio tecnico: {raw[:450]}"
+        )
+
+    if any(term in lowered for term in (
+        "po_token", "po token", "proof of origin", "sign in to confirm you're not a bot",
+        "confirm you’re not a bot", "verify you are human",
+    )):
+        return (
+            "YouTube sta chiedendo una verifica aggiuntiva alla richiesta proveniente dal server. "
+            "Questo non dimostra che il video sia privato o bloccato nell'app YouTube. "
+            "L'app non tenta di aggirare verifiche, login o protezioni. "
+            f"Dettaglio tecnico: {raw[:450]}"
+        )
+
+    if "429" in lowered or "too many requests" in lowered:
+        return (
+            "YouTube ha limitato temporaneamente le richieste provenienti dal server (HTTP 429). "
+            "Riprova più tardi. Non è una prova che il video sia soggetto a restrizioni."
+        )
+
+    if "403" in lowered or "forbidden" in lowered:
+        return (
+            "YouTube ha rifiutato la richiesta del server (HTTP 403). "
+            "Può dipendere dai controlli applicati all'indirizzo IP del server o al flusso richiesto; "
+            "non significa necessariamente che il video sia privato."
+        )
+
+    if any(term in lowered for term in (
+        "private video", "video is private", "members-only", "members only",
+        "age-restricted", "confirm your age", "not available in your country",
+        "geo restricted", "geo-restricted",
+    )):
+        return (
+            "YouTube segnala una limitazione specifica del contenuto (privacy, età, abbonamento "
+            "o area geografica). L'app non aggira queste limitazioni. "
+            f"Dettaglio tecnico: {raw[:450]}"
+        )
+
+    if "unsupported url" in lowered:
+        return "Il formato del link non è supportato da yt-dlp. Incolla il link completo del video YouTube."
+
+    if not raw:
+        raw = exc.__class__.__name__
+    return (
+        "yt-dlp non è riuscito a scaricare il video. Non possiamo concludere che sia soggetto "
+        f"a restrizioni. Dettaglio tecnico: {raw[:450]}"
+    )
+
+
 def cleanup_directory(path: str) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
@@ -139,8 +199,19 @@ def home() -> str:
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def health() -> dict[str, str | bool]:
+    """Lightweight deployment check, including the media tools required at runtime."""
+    try:
+        import yt_dlp
+        yt_dlp_version = yt_dlp.version.__version__
+    except Exception:
+        yt_dlp_version = "unavailable"
+    return {
+        "status": "ok",
+        "yt_dlp_version": yt_dlp_version,
+        "deno_available": shutil.which("deno") is not None,
+        "ffmpeg_available": shutil.which("ffmpeg") is not None,
+    }
 
 
 @app.post("/api/extract")
@@ -181,17 +252,17 @@ def extract(
             "retries": 2,
             "fragment_retries": 2,
             "max_filesize": MAX_VIDEO_SIZE_BYTES,
+            # Deno is auto-detected by yt-dlp; EJS scripts are installed via yt-dlp[default].
+            # Keep warnings in Render logs for diagnosis instead of silently suppressing them.
+            "no_warnings": False,
         }
         try:
             import yt_dlp
             with yt_dlp.YoutubeDL(ydl_options) as ydl:
                 info = ydl.extract_info(safe_url, download=True)
         except Exception as exc:
-            logger.exception("yt-dlp error")
-            raise RuntimeError(
-                "Non riesco ad accedere al video. Potrebbe essere privato, soggetto a restrizioni, "
-                "non disponibile o non supportato da yt-dlp."
-            ) from exc
+            logger.exception("yt-dlp download failed")
+            raise RuntimeError(explain_ytdlp_error(exc)) from exc
 
         if not info:
             raise RuntimeError("YouTube non ha restituito informazioni sul video.")
