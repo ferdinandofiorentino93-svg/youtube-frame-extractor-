@@ -131,7 +131,7 @@ def format_timestamp(seconds: float) -> str:
 
 def explain_ytdlp_error(exc: Exception) -> str:
     """Translate common yt-dlp failures without labelling every failure a restriction."""
-    raw = re.sub(r"\\s+", " ", str(exc)).strip()
+    raw = re.sub(r"\s+", " ", str(exc)).strip()
     lowered = raw.casefold()
 
     if any(term in lowered for term in (
