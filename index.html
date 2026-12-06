@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101114">
+  <title>YouTube Frame Extractor</title>
+  <style>
+    :root { color-scheme: dark; --bg:#101114; --panel:#191b20; --line:#2b2e36; --muted:#a3a8b4; --text:#f4f5f7; --accent:#f4c95d; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; padding:36px 18px; background:radial-gradient(ellipse at 50% -10%, #292b31 0, var(--bg) 48%); color:var(--text); font:16px/1.5 Inter,ui-sans-serif,system-ui,sans-serif; }
+    main { width:min(760px,100%); margin:0 auto; }
+    .brand { display:flex; align-items:center; gap:11px; margin-bottom:34px; color:var(--muted); font-size:13px; letter-spacing:.13em; text-transform:uppercase; font-weight:700; }
+    .brand-mark { width:35px; height:35px; display:grid; place-items:center; border-radius:11px; color:#161616; background:var(--accent); font-size:17px; }
+    h1 { margin:0; font-size:clamp(34px,7vw,54px); line-height:1.04; letter-spacing:-.045em; }
+    .intro { max-width:620px; margin:15px 0 28px; color:var(--muted); font-size:17px; }
+    .panel { padding:clamp(20px,5vw,34px); border:1px solid var(--line); border-radius:22px; background:rgba(25,27,32,.94); box-shadow:0 24px 80px #0005; }
+    label,legend { display:block; margin-bottom:9px; color:#e7e8eb; font-size:14px; font-weight:650; }
+    input[type=url],input[type=number],select { width:100%; min-height:49px; padding:0 14px; border:1px solid #3a3e48; border-radius:11px; outline:none; background:#111318; color:var(--text); font:inherit; }
+    input:focus,select:focus { border-color:var(--accent); box-shadow:0 0 0 3px #f4c95d24; }
+    .field { margin-bottom:22px; }
+    .hint { margin:7px 0 0; color:var(--muted); font-size:12px; }
+    fieldset { margin:0 0 20px; padding:0; border:0; }
+    .choices { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .choice { display:flex; align-items:flex-start; gap:10px; padding:14px; border:1px solid var(--line); border-radius:12px; background:#121419; cursor:pointer; }
+    .choice:has(input:checked) { border-color:var(--accent); background:#f4c95d0d; }
+    .choice input { margin-top:4px; accent-color:var(--accent); }
+    .choice strong { display:block; font-size:14px; }
+    .choice small { display:block; margin-top:3px; color:var(--muted); font-size:12px; }
+    .settings { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    .settings .field { margin:0 0 22px; }
+    .btn { display:flex; justify-content:center; align-items:center; gap:10px; width:100%; min-height:54px; border:0; border-radius:12px; background:var(--accent); color:#171717; font:inherit; font-weight:750; cursor:pointer; }
+    .btn:hover { background:#ffda78; }
+    .btn:disabled { opacity:.62; cursor:wait; }
+    .spinner { display:none; width:17px; height:17px; border:2px solid #1b1b1b55; border-top-color:#171717; border-radius:50%; animation:spin .7s linear infinite; }
+    .btn.busy .spinner { display:inline-block; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .status { display:none; margin-top:17px; padding:13px 15px; border:1px solid var(--line); border-radius:11px; color:var(--muted); font-size:14px; }
+    .status.show { display:block; }
+    .status.error { border-color:#713b43; color:#ff8b8b; background:#411e241c; }
+    .status.success { border-color:#3e614e; color:#b9e8ca; background:#1b3d2c20; }
+    .note { margin:19px 2px 0; color:#8d929e; font-size:12px; }
+    .foot { margin:28px 0 0; color:#737986; text-align:center; font-size:12px; }
+    @media (max-width:560px) { body { padding:24px 13px; } .choices,.settings { grid-template-columns:1fr; } .settings .field { margin-bottom:15px; } }
+  </style>
+</head>
+<body>
+<main>
+  <div class="brand"><span class="brand-mark">▧</span> Video tools · local</div>
+  <h1>Da video a<br>fotogrammi.</h1>
+  <p class="intro">Incolla un link YouTube e crea una raccolta di immagini ordinate cronologicamente, con timestamp e numerazione.</p>
+  <section class="panel">
+    <form id="extract-form">
+      <div class="field">
+        <label for="url">Link del video YouTube</label>
+        <input id="url" name="url" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="url" required>
+        <p class="hint">Sono supportati i link dei video pubblici accessibili senza autenticazione.</p>
+      </div>
+      <fieldset>
+        <legend>Come vuoi estrarre le immagini?</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="mode" value="interval" checked><span><strong>A intervalli</strong><small>Un'immagine ogni N secondi. Più leggero e veloce.</small></span></label>
+          <label class="choice"><input type="radio" name="mode" value="all"><span><strong>Tutti i fotogrammi</strong><small>Estrae ogni singolo frame del video.</small></span></label>
+        </div>
+      </fieldset>
+      <div class="settings">
+        <div class="field" id="interval-field">
+          <label for="interval">Intervallo (secondi)</label>
+          <input id="interval" name="interval" type="number" min="0.25" max="60" step="0.25" value="1">
+          <p class="hint">Esempio: 1 = uno scatto al secondo.</p>
+        </div>
+        <div class="field">
+          <label for="image_format">Formato immagini</label>
+          <select id="image_format" name="image_format"><option value="jpg">JPG · file più leggeri</option><option value="png">PNG · senza perdita</option></select>
+        </div>
+      </div>
+      <button class="btn" id="submit-button" type="submit"><span class="spinner"></span><span id="button-label">Estrai e scarica le immagini</span><span aria-hidden="true">↗</span></button>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+    </form>
+    <p class="note">Lo ZIP contiene le immagini e un file manifest.csv con numero progressivo e timestamp. Limite predefinito: 20.000 fotogrammi per elaborazione.</p>
+  </section>
+  <p class="foot">L'elaborazione avviene sul computer/server che ospita questa app. Usa il servizio solo con video che hai il diritto di scaricare e trattare.</p>
+</main>
+<script>
+  const form=document.getElementById('extract-form');
+  const button=document.getElementById('submit-button');
+  const buttonLabel=document.getElementById('button-label');
+  const statusBox=document.getElementById('status');
+  const intervalField=document.getElementById('interval-field');
+  const intervalInput=document.getElementById('interval');
+  document.querySelectorAll('input[name="mode"]').forEach(radio=>{
+    radio.addEventListener('change',()=>{
+      const everyFrame=document.querySelector('input[name="mode"]:checked').value==='all';
+      intervalField.style.opacity=everyFrame?'.4':'1';
+      intervalInput.disabled=everyFrame;
+    });
+  });
+  function showStatus(message,kind=''){statusBox.textContent=message;statusBox.className='status show '+kind;}
+  function filenameFromHeader(header){
+    if(!header)return 'fotogrammi-youtube.zip';
+    const utf8=header.match(/filename\\*=UTF-8''([^;]+)/i);
+    if(utf8)return decodeURIComponent(utf8[1]);
+    const plain=header.match(/filename="?([^";]+)"?/i);
+    return plain?plain[1]:'fotogrammi-youtube.zip';
+  }
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(!form.reportValidity())return;
+    button.disabled=true;button.classList.add('busy');buttonLabel.textContent='Elaborazione in corso…';
+    showStatus('Sto recuperando il video ed estraendo i fotogrammi. I video lunghi possono richiedere qualche minuto.');
+    try{
+      const response=await fetch('/api/extract',{method:'POST',body:new FormData(form)});
+      if(!response.ok){
+        let message='Si è verificato un errore durante l’estrazione.';
+        try{const data=await response.json();message=data.detail||message;}catch(_){}
+        throw new Error(message);
+      }
+      const blob=await response.blob();
+      const objectUrl=URL.createObjectURL(blob);
+      const link=document.createElement('a');link.href=objectUrl;
+      link.download=filenameFromHeader(response.headers.get('Content-Disposition'));
+      document.body.appendChild(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
+      const count=response.headers.get('X-Frames-Count');
+      showStatus('Completato: '+(count||'Le')+' immagini sono state estratte e raccolte in un archivio ZIP.','success');
+    }catch(error){showStatus(error.message||'Errore inatteso. Riprova.','error');}
+    finally{button.disabled=false;button.classList.remove('busy');buttonLabel.textContent='Estrai e scarica le immagini';}
+  });
+</script>
+</body>
+</html>
