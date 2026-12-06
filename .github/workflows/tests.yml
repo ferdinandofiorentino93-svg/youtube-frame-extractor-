@@ -46,3 +46,21 @@ jobs:
                       time.sleep(15)
           else:
               raise SystemExit(f"Render health check failed after retries: {last_error}")
+      - name: Smoke-test live phone-upload extraction
+        run: |
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc=size=320x240:rate=1 -t 2 -an -c:v libx264 -pix_fmt yuv420p /tmp/upload-smoke.mp4
+          curl --fail-with-body --silent --show-error \
+            -X POST "https://youtube-frame-extractor-lrld.onrender.com/api/extract" \
+            -F "video_file=@/tmp/upload-smoke.mp4;type=video/mp4" \
+            -F "mode=interval" -F "interval=1" -F "image_format=jpg" \
+            -o /tmp/upload-smoke.zip
+          python - <<'PY'
+          import zipfile
+          path = "/tmp/upload-smoke.zip"
+          with zipfile.ZipFile(path) as archive:
+              names = archive.namelist()
+              frames = [name for name in names if name.startswith("frame_") and name.endswith(".jpg")]
+              assert len(frames) >= 1, f"No extracted frames in archive: {names}"
+              assert "manifest.csv" in names, f"Manifest missing: {names}"
+              print(f"Live upload smoke test passed: {len(frames)} frame(s), manifest.csv present.")
+          PY
