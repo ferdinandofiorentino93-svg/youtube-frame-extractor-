@@ -4,7 +4,8 @@ Applicazione web in italiano per estrarre immagini da un video YouTube e scarica
 
 ## Funzioni
 
-- Incolla un link youtube.com o youtu.be, se il video è accessibile al server.\n- In alternativa, carica direttamente un file video dal telefono o dal computer (MP4, MOV, MKV, WEBM o AVI; limite 400 MB sul piano Render gratuito).
+- Incolla un link youtube.com o youtu.be, se il video è accessibile al server.
+- In alternativa, carica direttamente un file video dal telefono o dal computer (MP4, MOV, MKV, WEBM o AVI; limite 400 MB sul piano Render gratuito).
 - Estrai un fotogramma ogni intervallo configurabile (da 0,25 a 60 secondi), oppure tutti i fotogrammi.
 - Scegli JPG o PNG.
 - Scarica un archivio ZIP con file numerati in ordine cronologico.
